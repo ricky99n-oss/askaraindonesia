@@ -6,7 +6,7 @@ export default function Downloads() {
       <p className="text-sm font-semibold uppercase tracking-[.22em] text-purple-300">Pilih perangkat Anda</p>
       <h2 className="mt-3 text-3xl font-bold sm:text-4xl">Unduh Askara Network Monitoring</h2>
       <p className="mt-5 max-w-2xl leading-relaxed text-slate-400">Pantau jaringan dari ponsel atau PC. Masuk dengan email pembelian dan aktifkan license key yang sama, sesuai batas instalasi paket Anda.</p>
-      <p className="mt-4 max-w-2xl text-sm leading-relaxed text-purple-200">Versi {anmDownloads.version} menyertakan pembaruan keamanan koneksi dan perbaikan monitoring antar lokasi. Gunakan versi terbaru untuk Android maupun Windows.</p>
+      <p className="mt-4 max-w-2xl text-sm leading-relaxed text-purple-200">Versi {anmDownloads.version} menyertakan editor topologi bertab, pencari AP bersuara, range IP kustom dan Port Scanner. Android mendukung scan background beserta notifikasi. Gunakan versi terbaru untuk Android maupun Windows.</p>
       <div className="mt-10 grid gap-6 md:grid-cols-2">
         <article className="flex flex-col rounded-3xl border border-white/10 bg-[#111a26] p-7 sm:p-9">
           <p className="text-sm font-medium text-emerald-300">Android · Versi {anmDownloads.version}</p>
@@ -25,7 +25,7 @@ export default function Downloads() {
         </article>
       </div>
       <div className="mt-7 flex flex-wrap items-center justify-between gap-4 text-sm text-slate-400">
-        <p>Internet diperlukan untuk login dan validasi lisensi. Monitoring berjalan saat aplikasi terbuka.</p>
+        <p>Internet diperlukan untuk login dan validasi lisensi. Scan IP/port Android berlanjut saat layar terkunci; ping berkala berjalan saat aplikasi aktif.</p>
         <a href={anmDownloads.guide} className="font-medium text-purple-200 underline underline-offset-4">Baca panduan PDF</a>
       </div>
     </div>

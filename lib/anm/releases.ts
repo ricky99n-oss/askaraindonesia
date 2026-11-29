@@ -1,4 +1,4 @@
-const version = '2.1.3'
+const version = '2.2.0'
 const release = `https://github.com/ricky99n-oss/askaraindonesia/releases/download/anm-v${version}`
 
 export const anmDownloads = {
