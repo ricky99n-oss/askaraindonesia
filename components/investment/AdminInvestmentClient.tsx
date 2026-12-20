@@ -3,6 +3,9 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import SecretInput from '@/components/anm/SecretInput'
+import ActionMenu from './ActionMenu'
+import InvestmentReport from './InvestmentReport'
+import Modal from './InvestmentModal'
 import {
   computeInvestmentCompensation,
   getJakartaTodayDateString,
@@ -26,7 +29,7 @@ import {
   type ProjectUpdateItem,
 } from '@/lib/investment/types'
 
-type AdminTab = 'investors' | 'projects' | 'investments' | 'transactions'
+type AdminTab = 'report' | 'investors' | 'projects' | 'investments' | 'transactions'
 
 type AdminPayload = {
   investors: InvestorAccount[]
@@ -125,7 +128,7 @@ type UpdateFormState = {
   syncProjectProgress: boolean
 }
 
-const todayStr = () => new Date().toISOString().slice(0, 10)
+const todayStr = getJakartaTodayDateString
 
 const emptyInvestorForm = (): InvestorFormState => ({
   id: '',
@@ -205,7 +208,7 @@ export default function AdminInvestmentClient() {
   const [data, setData] = useState<AdminPayload | null>(null)
   const [loading, setLoading] = useState(true)
   const [schemaMissing, setSchemaMissing] = useState(false)
-  const [tab, setTab] = useState<AdminTab>('investors')
+  const [tab, setTab] = useState<AdminTab>('report')
   const [search, setSearch] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -470,10 +473,10 @@ export default function AdminInvestmentClient() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 text-slate-900">
+    <div className="investment-workspace mx-auto min-w-0 max-w-7xl space-y-6 text-slate-900">
       {/* HEADER */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
+      <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-start print:hidden">
+        <div className="max-w-2xl">
           <p className="text-xs font-bold uppercase tracking-widest text-[#4A00E0]">
             Askara · Investor Relations
           </p>
@@ -486,43 +489,14 @@ export default function AdminInvestmentClient() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="shrink-0">
           <Link
             href="/investment"
             target="_blank"
-            className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+            className="investment-button border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
           >
-            Buka /investment ↗
+            Buka Portal Investor ↗
           </Link>
-          <button
-            type="button"
-            onClick={() => setInvestorForm(emptyInvestorForm())}
-            className="rounded-xl bg-[#4A00E0] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-purple-800"
-          >
-            + Investor
-          </button>
-          <button
-            type="button"
-            onClick={() => setProjectForm(emptyProjectForm())}
-            className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-slate-800"
-          >
-            + Proyek
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              setInvestmentForm(
-                emptyInvestmentForm(
-                  data?.investors[0]?.id ?? '',
-                  data?.projects[0]?.id ?? ''
-                )
-              )
-            }
-            disabled={!data?.investors.length || !data?.projects.length}
-            className="rounded-xl bg-[#FF8C00] px-4 py-2.5 text-sm font-bold text-slate-950 shadow-sm transition hover:bg-amber-400 disabled:opacity-40"
-          >
-            + Alokasi Investasi
-          </button>
         </div>
       </div>
 
@@ -594,8 +568,77 @@ Password        : ${issuedCredential.password}`}
         </div>
       )}
 
+      {/* TABS + SEARCH */}
+      <div className="min-w-0 space-y-3 rounded-2xl border border-slate-200 bg-white p-3 print:hidden">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap" aria-label="Navigasi manajemen investasi">
+          {(
+            [
+              ['report', 'Dashboard Report'],
+              ['investors', `Investor (${data?.investors.length ?? 0})`],
+              ['projects', `Proyek (${data?.projects.length ?? 0})`],
+              ['investments', `Alokasi (${data?.investments.length ?? 0})`],
+              ['transactions', `Transaksi (${data?.transactions.length ?? 0})`],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={tab === key}
+              onClick={() => { setTab(key); setSearch(''); setError('') }}
+              className={`min-h-11 rounded-xl px-3 py-2 text-xs font-bold transition sm:whitespace-nowrap ${
+                tab === key
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-col gap-3 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 flex-1 gap-2">
+          {tab !== 'report' && <>
+          <label htmlFor="admin-investment-search" className="sr-only">Cari pada tab aktif</label>
+          <input
+            id="admin-investment-search"
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Cari data..."
+            className="min-w-0 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm outline-none focus:border-[#4A00E0] focus:bg-white sm:max-w-sm"
+          />
+          </>}
+          <button
+            type="button"
+            onClick={() => void load(true)}
+            disabled={loading}
+            className="investment-button border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+          >
+            {loading ? '...' : 'Refresh'}
+          </button>
+          </div>
+          {tab !== 'report' && <button type="button"
+            disabled={loading || busy || schemaMissing || !data || (tab === 'investments' && (!data.investors.length || !data.projects.length)) || (tab === 'transactions' && !data.investments.length)}
+            onClick={() => {
+              setError('')
+              if (tab === 'investors') setInvestorForm(emptyInvestorForm())
+              if (tab === 'projects') setProjectForm(emptyProjectForm())
+              if (tab === 'investments') setInvestmentForm(emptyInvestmentForm(data?.investors[0]?.id, data?.projects[0]?.id))
+              if (tab === 'transactions') setTxForm(emptyTxForm(data?.investments[0]?.id))
+            }} className="investment-button w-full bg-[#4A00E0] text-white hover:bg-purple-800 sm:w-auto">
+            + {tab === 'investors' ? 'Investor' : tab === 'projects' ? 'Proyek' : tab === 'investments' ? 'Alokasi Investasi' : 'Catat Transaksi'}
+          </button>}
+        </div>
+        {tab === 'investments' && data && (!data.investors.length || !data.projects.length) && <p className="text-xs text-amber-800">Tambahkan investor dan proyek terlebih dahulu untuk membuat alokasi.</p>}
+        {tab === 'transactions' && data && !data.investments.length && <p className="text-xs text-amber-800">Buat alokasi investasi terlebih dahulu untuk mencatat transaksi.</p>}
+      </div>
+
+      {tab === 'report' && (data ? <InvestmentReport investments={data.investments} transactions={data.transactions} name="Seluruh investor Askara" /> : <p role="status" className="p-6 text-center text-sm text-slate-500">{loading ? 'Memuat laporan investasi...' : 'Laporan belum tersedia. Muat ulang data untuk mencoba kembali.'}</p>)}
+
+      {tab === 'report' && <div className="space-y-4"><h2 className="text-lg font-bold text-slate-900">Ringkasan keseluruhan</h2><p className="text-xs text-slate-500">Seluruh data investor dan alokasi, di luar filter periode laporan.</p>
       {/* SUMMARY STATS */}
-      <div className="grid grid-cols-2 gap-4 xl:grid-cols-5">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5">
         <StatCard
           label="Total Investor"
           value={data?.summary.total_investors ?? '—'}
@@ -631,56 +674,13 @@ Password        : ${issuedCredential.password}`}
         />
       </div>
 
-      {/* TABS + SEARCH */}
-      <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-3 sm:flex-row sm:items-center">
-        <div className="flex gap-2 overflow-x-auto pb-1 sm:pb-0">
-          {(
-            [
-              ['investors', `User Investor (${data?.investors.length ?? 0})`],
-              ['projects', `Projek (${data?.projects.length ?? 0})`],
-              ['investments', `Alokasi, Return & Kompensasi (${data?.investments.length ?? 0})`],
-              ['transactions', `Riwayat Transaksi (${data?.transactions.length ?? 0})`],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setTab(key)}
-              className={`whitespace-nowrap rounded-xl px-4 py-2 text-sm font-bold transition ${
-                tab === key
-                  ? 'bg-slate-900 text-white'
-                  : 'text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex gap-2">
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari data..."
-            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm outline-none focus:border-[#4A00E0] focus:bg-white sm:w-60"
-          />
-          <button
-            type="button"
-            onClick={() => void load(true)}
-            disabled={loading}
-            className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-          >
-            {loading ? '...' : 'Refresh'}
-          </button>
-        </div>
-      </div>
+      </div>}
 
       {/* TAB 1: INVESTORS CRUD */}
       {tab === 'investors' && (
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-left text-sm">
+            <table className="investment-crud-table w-full min-w-[900px] text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                 <tr>
                   <th className="px-5 py-4 font-semibold">Investor & Entitas</th>
@@ -755,7 +755,7 @@ Password        : ${issuedCredential.password}`}
                           </span>
                         </td>
                         <td className="px-5 py-4 text-right">
-                          <div className="flex justify-end gap-2">
+                          <ActionMenu label="Kelola investor" disabled={busy}>
                             <button
                               type="button"
                               onClick={() =>
@@ -806,7 +806,7 @@ Password        : ${issuedCredential.password}`}
                             >
                               Hapus
                             </button>
-                          </div>
+                          </ActionMenu>
                         </td>
                       </tr>
                     )
@@ -934,7 +934,7 @@ Password        : ${issuedCredential.password}`}
                       >
                         + Update Progress & Timeline
                       </button>
-                      <div className="flex gap-2">
+                      <ActionMenu label="Kelola proyek" disabled={busy}>
                         <button
                           type="button"
                           onClick={() =>
@@ -972,7 +972,7 @@ Password        : ${issuedCredential.password}`}
                         >
                           Hapus
                         </button>
-                      </div>
+                      </ActionMenu>
                     </div>
                   </div>
                 )
@@ -986,7 +986,7 @@ Password        : ${issuedCredential.password}`}
       {tab === 'investments' && (
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1050px] text-left text-sm">
+            <table className="investment-crud-table w-full min-w-[1050px] text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                 <tr>
                   <th className="px-5 py-4 font-semibold">Investor</th>
@@ -1074,7 +1074,7 @@ Password        : ${issuedCredential.password}`}
                           </span>
                         </td>
                         <td className="px-5 py-4 text-right">
-                          <div className="flex justify-end gap-2">
+                          <ActionMenu label="Kelola alokasi" disabled={busy}>
                             <button
                               type="button"
                               onClick={() => setTxForm(emptyTxForm(alloc.id))}
@@ -1127,7 +1127,7 @@ Password        : ${issuedCredential.password}`}
                             >
                               Hapus
                             </button>
-                          </div>
+                          </ActionMenu>
                         </td>
                       </tr>
                     )
@@ -1142,22 +1142,11 @@ Password        : ${issuedCredential.password}`}
       {/* TAB 4: TRANSACTIONS CRUD */}
       {tab === 'transactions' && (
         <div className="space-y-4">
-          <div className="flex justify-end">
-            <button
-              type="button"
-              disabled={!data?.investments.length}
-              onClick={() =>
-                setTxForm(emptyTxForm(data?.investments[0]?.id ?? ''))
-              }
-              className="rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-40"
-            >
-              + Catat Transaksi / Pencairan
-            </button>
-          </div>
+
 
           <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[950px] text-left text-sm">
+              <table className="investment-crud-table w-full min-w-[950px] text-left text-sm">
                 <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                   <tr>
                     <th className="px-5 py-4 font-semibold">Tanggal</th>
@@ -1220,7 +1209,7 @@ Password        : ${issuedCredential.password}`}
                             </span>
                           </td>
                           <td className="px-5 py-4 text-right">
-                            <div className="flex justify-end gap-2">
+                            <ActionMenu label="Kelola transaksi" disabled={busy}>
                               <button
                                 type="button"
                                 onClick={() =>
@@ -1253,7 +1242,7 @@ Password        : ${issuedCredential.password}`}
                               >
                                 Hapus
                               </button>
-                            </div>
+                            </ActionMenu>
                           </td>
                         </tr>
                       )
@@ -1269,6 +1258,7 @@ Password        : ${issuedCredential.password}`}
       {/* MODAL: INVESTOR FORM */}
       {investorForm && (
         <Modal
+          error={error}
           title={investorForm.id ? 'Edit Akun Investor' : 'Tambah User Investor Baru'}
           onClose={() => !busy && setInvestorForm(null)}
         >
@@ -1430,6 +1420,7 @@ Password        : ${issuedCredential.password}`}
       {/* MODAL: PROJECT FORM */}
       {projectForm && (
         <Modal
+          error={error}
           title={projectForm.id ? 'Edit Proyek' : 'Tambah Proyek Baru'}
           onClose={() => !busy && setProjectForm(null)}
         >
@@ -1620,6 +1611,7 @@ Password        : ${issuedCredential.password}`}
       {/* MODAL: PROJECT PROGRESS UPDATE */}
       {updateForm && (
         <Modal
+          error={error}
           title={`Update Progress — ${updateForm.project_name}`}
           onClose={() => !busy && setUpdateForm(null)}
         >
@@ -1706,6 +1698,7 @@ Password        : ${issuedCredential.password}`}
       {/* MODAL: INVESTMENT ALLOCATION CRUD */}
       {investmentForm && (
         <Modal
+          error={error}
           title={
             investmentForm.id
               ? 'Edit Investasi, Return & Kompensasi'
@@ -2093,6 +2086,7 @@ Password        : ${issuedCredential.password}`}
       {/* MODAL: TRANSACTION CRUD */}
       {txForm && (
         <Modal
+          error={error}
           title={txForm.id ? 'Edit Transaksi Mutasi' : 'Catat Transaksi / Pencairan'}
           onClose={() => !busy && setTxForm(null)}
         >
@@ -2258,7 +2252,7 @@ function StatCard({
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <p className="text-xs font-semibold text-slate-500">{label}</p>
-      <p className="mt-1.5 text-2xl font-extrabold text-slate-900">{value}</p>
+      <p className="mt-1.5 break-words text-xl font-extrabold tracking-tight text-slate-900">{value}</p>
       <p className="mt-1 text-xs text-slate-500">{sub}</p>
     </div>
   )
@@ -2292,42 +2286,6 @@ function Field({
   )
 }
 
-function Modal({
-  title,
-  onClose,
-  children,
-}: {
-  title: string
-  onClose: () => void
-  children: React.ReactNode
-}) {
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
-      role="dialog"
-      aria-modal="true"
-      onMouseDown={(e) => {
-        if (e.currentTarget === e.target) onClose()
-      }}
-    >
-      <div className="max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-2xl">
-        <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
-          <h2 className="text-lg font-extrabold text-slate-900">{title}</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup"
-            className="rounded-lg px-2.5 py-1 text-xl text-slate-400 hover:bg-slate-100"
-          >
-            ×
-          </button>
-        </div>
-        <div className="p-6">{children}</div>
-      </div>
-    </div>
-  )
-}
-
 function ModalFooter({
   busy,
   onCancel,
@@ -2338,7 +2296,7 @@ function ModalFooter({
   submitLabel: string
 }) {
   return (
-    <div className="flex justify-end gap-3 border-t border-slate-100 pt-4 sm:col-span-2">
+    <div className="sticky bottom-0 -mx-5 mt-2 flex flex-wrap justify-end gap-3 border-t border-slate-100 bg-white px-5 py-4 sm:col-span-2 sm:-mx-6 sm:px-6">
       <button
         type="button"
         disabled={busy}

@@ -1,16 +1,20 @@
 'use client'
 
-import { formatIDR, type InvestorPortfolioSummary, type PortfolioHolding } from '@/lib/investment/types'
+import { formatIDR, type InvestmentTransaction, type InvestorPortfolioSummary, type PortfolioHolding } from '@/lib/investment/types'
+import { buildInvestmentReport } from '@/lib/investment/report'
 
 export default function PortfolioCharts({
   summary,
   holdings,
+  transactions,
 }: {
   summary: InvestorPortfolioSummary
   holdings: PortfolioHolding[]
+  transactions: InvestmentTransaction[]
 }) {
   const totalReturnAndComp = summary.total_expected_return_idr + summary.total_compensation_idr
-  const totalReceived = summary.total_realized_return_idr + summary.total_paid_compensation_idr
+  const paid = buildInvestmentReport(holdings, transactions, 'all').totals
+  const totalReceived = paid.returns + paid.compensation
   const realizationRatio =
     totalReturnAndComp > 0 ? Math.min(100, Math.round((totalReceived / totalReturnAndComp) * 100)) : 0
 
@@ -30,15 +34,15 @@ export default function PortfolioCharts({
     circumference - (Math.min(100, Math.max(0, summary.average_progress_percent)) / 100) * circumference
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-      <div className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm lg:col-span-7">
+    <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-12">
+      <div className="min-w-0 rounded-3xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-6 xl:col-span-7">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="text-xs font-bold uppercase tracking-widest text-[#4A00E0]">
               Alokasi & Proyeksi Hasil
             </p>
             <h3 className="mt-1 text-lg font-bold text-slate-900">
-              Komposisi Investasi per Proyek
+              Komposisi per Alokasi Investasi
             </h3>
           </div>
           <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
@@ -72,7 +76,7 @@ export default function PortfolioCharts({
 
               return (
                 <div key={item.id} className="space-y-1.5">
-                  <div className="flex items-baseline justify-between gap-3 text-sm">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
                     <div className="min-w-0">
                       <span className="font-semibold text-slate-900 line-clamp-1">
                         {item.project.name}
@@ -109,7 +113,7 @@ export default function PortfolioCharts({
         )}
       </div>
 
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:col-span-5 lg:grid-cols-1">
+      <div className="grid min-w-0 grid-cols-1 gap-6 md:grid-cols-2 xl:col-span-5 xl:grid-cols-1">
         <div className="flex items-center justify-between gap-5 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm">
           <div className="space-y-2">
             <p className="text-xs font-bold uppercase tracking-widest text-[#FF8C00]">
@@ -181,7 +185,7 @@ export default function PortfolioCharts({
           </div>
           {summary.total_accrued_daily_compensation_idr > 0 && (
             <p className="mt-2 border-t border-white/10 pt-2 text-[11px] text-amber-200">
-              Termasuk kompensasi keterlambatan harian berjalan:{' '}
+              Proyeksi mencakup kompensasi harian yang belum tentu dibayar:{' '}
               <strong>{formatIDR(summary.total_accrued_daily_compensation_idr)}</strong>
             </p>
           )}

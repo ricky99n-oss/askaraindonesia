@@ -1,5 +1,13 @@
 # Askara Indonesia
 
+## Portal Investor
+
+- Investor: `/investment`; dashboard internal: `/internal/investment`.
+- Dashboard Report menampilkan grafik alokasi modal, jumlah transaksi selesai, serta return, kompensasi, dan pokok yang diterima per bulan. Filter tersedia untuk 6 bulan, 12 bulan, dan semua data, dengan ekspor CSV dan cetak/PDF.
+- Modal bersumber dari alokasi investasi. Dana diterima bersumber dari transaksi berstatus `completed` hingga tanggal hari ini di WIB. Pengembalian pokok, penghasilan, proyeksi, dan transaksi belum selesai ditampilkan terpisah.
+- Aksi tambah mengikuti tab aktif; aksi tiap baris tersedia melalui menu **Kelola**. Formulir mendukung navigasi keyboard dan Escape.
+- Uji perhitungan laporan: `node --test lib/investment/report.test.mjs`.
+
 ## Askara Network Monitoring
 
 - Panel admin: `/internal/network-monitoring`, menu **Lisensi Network Monitoring**.

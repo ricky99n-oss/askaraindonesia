@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import {
   formatDateID,
   formatIDR,
@@ -21,14 +21,15 @@ export default function ProjectDetailModal({
   transactions: Array<InvestmentTransaction & { project_name: string; project_code: string }>
   onClose: () => void
 }) {
+  const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     if (!holding) return
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [holding, onClose])
+    const element = dialog.current
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    element?.showModal()
+    return () => { element?.close(); document.body.style.overflow = previousOverflow }
+  }, [holding])
 
   if (!holding) return null
 
@@ -44,16 +45,16 @@ export default function ProjectDetailModal({
   )
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-3 backdrop-blur-sm sm:p-6"
-      role="dialog"
-      aria-modal="true"
+    <dialog
+      ref={dialog}
+      className="investment-dialog m-auto max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-4xl overflow-y-auto rounded-3xl border-0 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/70"
       aria-labelledby="project-detail-title"
+      onCancel={(event) => { event.preventDefault(); onClose() }}
       onMouseDown={(e) => {
         if (e.currentTarget === e.target) onClose()
       }}
     >
-      <div className="max-h-[92dvh] w-full max-w-4xl overflow-y-auto rounded-3xl bg-white shadow-2xl">
+      <div className="w-full">
         <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-slate-100 bg-white/95 px-6 py-5 backdrop-blur">
           <div>
             <div className="flex flex-wrap items-center gap-2">
@@ -337,7 +338,7 @@ export default function ProjectDetailModal({
           </div>
         </div>
       </div>
-    </div>
+    </dialog>
   )
 }
 

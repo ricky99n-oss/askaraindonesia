@@ -85,7 +85,7 @@ export default function ClientSidebar({ role }: { role: string }) {
       )}
 
       {/* SIDEBAR UTAMA */}
-      <aside className={`fixed md:sticky top-0 left-0 h-screen w-64 bg-gray-900 text-white p-6 flex flex-col space-y-4 z-30 transition-transform duration-300 print:hidden ${
+      <aside className={`fixed md:sticky top-0 left-0 h-screen w-64 shrink-0 bg-gray-900 text-white p-6 flex flex-col space-y-4 z-30 transition-transform duration-300 print:hidden ${
         isOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
       }`}>
         <div className="text-2xl font-bold mb-6 hidden md:block">Askara Internal</div>

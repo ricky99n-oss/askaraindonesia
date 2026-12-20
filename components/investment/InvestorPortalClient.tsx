@@ -5,6 +5,8 @@ import Image from 'next/image'
 import Link from 'next/link'
 import SecretInput from '@/components/anm/SecretInput'
 import PortfolioCharts from './PortfolioCharts'
+import InvestmentReport from './InvestmentReport'
+import { downloadInvestmentCsv } from '@/lib/investment/report'
 import ProjectDetailModal from './ProjectDetailModal'
 import {
   formatDateID,
@@ -19,12 +21,13 @@ import {
   type ProjectStatus,
 } from '@/lib/investment/types'
 
-type PortalTab = 'portfolio' | 'projects' | 'history' | 'profile'
+type PortalTab = 'report' | 'portfolio' | 'projects' | 'history' | 'profile'
 
 export default function InvestorPortalClient() {
   const [checking, setChecking] = useState(true)
   const [session, setSession] = useState<InvestorSessionPayload | null>(null)
   const [schemaMissing, setSchemaMissing] = useState(false)
+  const [sessionError, setSessionError] = useState('')
 
   // Login form state
   const [username, setUsername] = useState('')
@@ -34,7 +37,7 @@ export default function InvestorPortalClient() {
   const [loginError, setLoginError] = useState('')
 
   // Authenticated UI state
-  const [tab, setTab] = useState<PortalTab>('portfolio')
+  const [tab, setTab] = useState<PortalTab>('report')
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | ProjectStatus>('all')
   const [txTypeFilter, setTxTypeFilter] = useState<'all' | InvestmentTxType>('all')
@@ -52,6 +55,7 @@ export default function InvestorPortalClient() {
 
   const loadSession = useCallback(async () => {
     setChecking(true)
+    setSessionError('')
     try {
       const response = await fetch('/api/investment/session', { cache: 'no-store' })
       const payload = await response.json()
@@ -60,14 +64,15 @@ export default function InvestorPortalClient() {
         setSession(null)
         return
       }
+      if (!response.ok) throw new Error(payload.error || 'Gagal memuat data investor.')
       setSchemaMissing(false)
       if (response.ok && payload.authenticated) {
         setSession(payload as InvestorSessionPayload)
       } else {
         setSession(null)
       }
-    } catch {
-      setSession(null)
+    } catch (error) {
+      setSessionError(error instanceof Error ? error.message : 'Koneksi terputus. Silakan coba perbarui data.')
     } finally {
       setChecking(false)
     }
@@ -102,10 +107,15 @@ export default function InvestorPortalClient() {
   }
 
   async function handleLogout() {
-    await fetch('/api/investment/logout', { method: 'POST' })
-    setSession(null)
-    setSelectedHolding(null)
-    setTab('portfolio')
+    try {
+      const response = await fetch('/api/investment/logout', { method: 'POST' })
+      if (!response.ok) throw new Error('Gagal keluar. Silakan coba lagi.')
+      setSession(null)
+      setSelectedHolding(null)
+      setTab('report')
+    } catch {
+      setSessionError('Gagal keluar. Periksa koneksi lalu coba kembali.')
+    }
   }
 
   async function handlePasswordChange(e: FormEvent) {
@@ -197,8 +207,6 @@ export default function InvestorPortalClient() {
 
   function exportHistoryCsv() {
     if (!session) return
-    const escapeCell = (val: unknown) =>
-      `"${String(val ?? '').replace(/"/g, '""')}"`
     const headers = [
       'Tanggal',
       'Kode Proyek',
@@ -219,19 +227,10 @@ export default function InvestorPortalClient() {
       tx.reference_code,
       tx.notes,
     ])
-    const csv = [headers, ...rows].map((r) => r.map(escapeCell).join(',')).join('\n')
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `riwayat-investasi-${session.investor.username}-${new Date().toISOString().slice(0, 10)}.csv`
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-    URL.revokeObjectURL(url)
+    downloadInvestmentCsv(`riwayat-investasi-${session.investor.username}-${new Date().toISOString().slice(0, 10)}.csv`, [headers, ...rows])
   }
 
-  if (checking) {
+  if (checking && !session) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-[#0B0A10] px-6 text-white">
         <div className="h-12 w-12 animate-spin rounded-full border-4 border-purple-400/30 border-t-[#FF8C00]" />
@@ -331,12 +330,12 @@ export default function InvestorPortalClient() {
               </div>
             )}
 
-            {loginError && (
+            {(loginError || sessionError) && (
               <div
                 role="alert"
                 className="mb-5 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-700"
               >
-                {loginError}
+                {loginError || sessionError}
               </div>
             )}
 
@@ -420,7 +419,7 @@ export default function InvestorPortalClient() {
   const { investor, summary, holdings, showcaseProjects, transactions } = session
 
   return (
-    <div className="min-h-screen bg-[#F8F9FE] text-slate-900 print:bg-white">
+    <div className="investment-workspace min-h-screen min-w-0 bg-[#F8F9FE] text-slate-900 print:bg-white">
       {/* HEADER PRINT OFFICIAL */}
       <div className="hidden border-b-2 border-slate-900 pb-4 pt-2 print:mb-6 print:block">
         <div className="flex items-start justify-between">
@@ -442,7 +441,7 @@ export default function InvestorPortalClient() {
 
       {/* TOP BAR */}
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur print:hidden">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3.5 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
             <Link href="/" className="flex items-center gap-2.5">
               <Image
@@ -469,22 +468,8 @@ export default function InvestorPortalClient() {
             </div>
             <button
               type="button"
-              onClick={exportHistoryCsv}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
-            >
-              Export CSV
-            </button>
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="hidden rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 sm:inline-flex"
-            >
-              Cetak PDF
-            </button>
-            <button
-              type="button"
               onClick={handleLogout}
-              className="rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-slate-800"
+              className="investment-button bg-slate-900 text-white hover:bg-slate-800"
             >
               Keluar
             </button>
@@ -493,6 +478,7 @@ export default function InvestorPortalClient() {
       </header>
 
       <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+        {sessionError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{sessionError}</p>}
         {/* WELCOME BANNER */}
         <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0B0A10] via-[#1C113A] to-[#4A00E0] p-6 text-white shadow-lg sm:p-8 print:hidden">
           <div
@@ -523,9 +509,10 @@ export default function InvestorPortalClient() {
               <button
                 type="button"
                 onClick={() => void loadSession()}
-                className="rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-xs font-semibold text-white backdrop-blur transition hover:bg-white/20"
+                disabled={checking}
+                className="investment-button border border-white/20 bg-white/10 text-white backdrop-blur hover:bg-white/20"
               >
-                Perbarui Data
+                {checking ? 'Memperbarui...' : 'Perbarui Data'}
               </button>
               <a
                 href={`https://wa.me/6285815999953?text=${encodeURIComponent(
@@ -533,7 +520,7 @@ export default function InvestorPortalClient() {
                 )}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="rounded-xl bg-[#FF8C00] px-4 py-2.5 text-xs font-bold text-slate-950 transition hover:bg-amber-400"
+                className="investment-button bg-[#FF8C00] text-slate-950 hover:bg-amber-400"
               >
                 Hubungi Manajer Investasi
               </a>
@@ -541,8 +528,87 @@ export default function InvestorPortalClient() {
           </div>
         </section>
 
+        {/* TABS + FILTER BAR */}
+        <section className="space-y-5">
+          <div className="min-w-0 space-y-3 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm sm:p-4 print:hidden">
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap" aria-label="Navigasi portal investor">
+              {(
+                [
+                  ['report', 'Dashboard Report'],
+                  ['portfolio', `Portofolio (${holdings.length})`],
+                  ['projects', `Proyek Askara (${showcaseProjects.length})`],
+                  ['history', `Transaksi (${transactions.length})`],
+                  ['profile', 'Profil & Keamanan'],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={tab === key}
+                  onClick={() => { setTab(key); setSearchQuery(''); setStatusFilter('all'); setTxTypeFilter('all') }}
+                  className={`min-h-11 rounded-xl px-3 py-2.5 text-xs font-bold transition sm:whitespace-nowrap ${
+                    tab === key
+                      ? 'bg-[#4A00E0] text-white shadow-sm'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {tab !== 'profile' && tab !== 'report' && (
+              <div className="flex flex-col gap-2 border-t border-slate-100 pt-3 sm:flex-row">
+                <input
+                  type="text"
+                  aria-label="Cari proyek atau transaksi"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Cari proyek, kode, atau catatan..."
+                  className="min-w-0 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-[#4A00E0] focus:bg-white sm:flex-1"
+                />
+                {tab === 'history' ? (
+                  <select
+                    aria-label="Jenis transaksi"
+                    value={txTypeFilter}
+                    onChange={(e) =>
+                      setTxTypeFilter(e.target.value as 'all' | InvestmentTxType)
+                    }
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700 outline-none focus:border-[#4A00E0]"
+                  >
+                    <option value="all">Semua Jenis Mutasi</option>
+                    {Object.entries(TX_TYPE_META).map(([key, meta]) => (
+                      <option key={key} value={key}>
+                        {meta.label}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <select
+                    aria-label="Status proyek"
+                    value={statusFilter}
+                    onChange={(e) =>
+                      setStatusFilter(e.target.value as 'all' | ProjectStatus)
+                    }
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700 outline-none focus:border-[#4A00E0]"
+                  >
+                    <option value="all">Semua Status Proyek</option>
+                    {Object.entries(PROJECT_STATUS_META).map(([key, meta]) => (
+                      <option key={key} value={key}>
+                        {meta.label}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            )}
+          </div>
+
+          {tab === 'report' && <div className="space-y-6">
+            <InvestmentReport investments={holdings} transactions={transactions} name={investor.full_name} />
+            <div className="space-y-4"><h2 className="text-lg font-bold text-slate-900">Ringkasan portofolio keseluruhan</h2><p className="text-xs text-slate-500">Seluruh alokasi, target return, dan kompensasi tercatat, di luar filter periode laporan.</p>
         {/* KPI SUMMARY CARDS */}
-        <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           <KpiCard
             label="Total Modal Investasi"
             value={formatIDR(summary.total_invested_idr)}
@@ -599,79 +665,9 @@ export default function InvestorPortalClient() {
           </div>
         )}
 
-        {/* CHARTS */}
-        <PortfolioCharts summary={summary} holdings={holdings} />
-
-        {/* TABS + FILTER BAR */}
-        <section className="space-y-5">
-          <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm sm:p-4 lg:flex-row lg:items-center print:hidden">
-            <div className="flex gap-2 overflow-x-auto pb-1 lg:pb-0">
-              {(
-                [
-                  ['portfolio', `Portofolio Saya (${holdings.length})`],
-                  ['projects', `Proyek Askara (${showcaseProjects.length})`],
-                  ['history', `Riwayat Mutasi (${transactions.length})`],
-                  ['profile', 'Profil & Keamanan'],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setTab(key)}
-                  className={`whitespace-nowrap rounded-xl px-4 py-2.5 text-sm font-bold transition ${
-                    tab === key
-                      ? 'bg-[#4A00E0] text-white shadow-sm'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
             </div>
-
-            {tab !== 'profile' && (
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Cari proyek, kode, atau catatan..."
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-[#4A00E0] focus:bg-white sm:w-64"
-                />
-                {tab === 'history' ? (
-                  <select
-                    value={txTypeFilter}
-                    onChange={(e) =>
-                      setTxTypeFilter(e.target.value as 'all' | InvestmentTxType)
-                    }
-                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700 outline-none focus:border-[#4A00E0]"
-                  >
-                    <option value="all">Semua Jenis Mutasi</option>
-                    {Object.entries(TX_TYPE_META).map(([key, meta]) => (
-                      <option key={key} value={key}>
-                        {meta.label}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <select
-                    value={statusFilter}
-                    onChange={(e) =>
-                      setStatusFilter(e.target.value as 'all' | ProjectStatus)
-                    }
-                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700 outline-none focus:border-[#4A00E0]"
-                  >
-                    <option value="all">Semua Status Proyek</option>
-                    {Object.entries(PROJECT_STATUS_META).map(([key, meta]) => (
-                      <option key={key} value={key}>
-                        {meta.label}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
-            )}
-          </div>
+            <PortfolioCharts summary={summary} holdings={holdings} transactions={transactions} />
+          </div>}
 
           {/* TAB 1: MY PORTFOLIO */}
           {tab === 'portfolio' && (
@@ -762,7 +758,7 @@ export default function InvestorPortalClient() {
                           </div>
 
                           {/* FINANCIAL NUMBERS */}
-                          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                          <div className="mt-5 grid grid-cols-2 gap-3">
                             <div className="rounded-xl border border-slate-100 p-3">
                               <p className="text-[11px] font-medium text-slate-500">
                                 Jumlah Investasi
@@ -1233,7 +1229,7 @@ function KpiCard({
       className={`rounded-2xl border border-slate-200/90 border-l-4 ${accentMap[tone]} bg-white p-5 shadow-sm`}
     >
       <p className="text-xs font-semibold text-slate-500">{label}</p>
-      <p className="mt-2 text-xl font-black tracking-tight text-slate-900 sm:text-2xl">
+      <p className="mt-2 break-words text-xl font-black tracking-tight text-slate-900">
         {value}
       </p>
       <p className="mt-1.5 text-xs text-slate-500">{detail}</p>

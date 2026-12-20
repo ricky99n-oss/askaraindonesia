@@ -56,7 +56,7 @@ export default async function DashboardLayout({
       <ClientSidebar role={teamMember.role} />
       
       {/* Konten Utama (Akan terdorong ke bawah di HP) */}
-      <main className="flex-1 p-4 md:p-8 overflow-y-auto print:p-0 print:overflow-visible">
+      <main className="min-w-0 flex-1 p-4 md:p-8 overflow-y-auto print:p-0 print:overflow-visible">
         {children}
       </main>
     </div>
