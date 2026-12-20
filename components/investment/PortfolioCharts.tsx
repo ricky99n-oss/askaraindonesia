@@ -10,7 +10,7 @@ export default function PortfolioCharts({
   holdings: PortfolioHolding[]
 }) {
   const totalReturnAndComp = summary.total_expected_return_idr + summary.total_compensation_idr
-  const totalReceived = summary.total_realized_return_idr + summary.total_compensation_idr
+  const totalReceived = summary.total_realized_return_idr + summary.total_paid_compensation_idr
   const realizationRatio =
     totalReturnAndComp > 0 ? Math.min(100, Math.round((totalReceived / totalReturnAndComp) * 100)) : 0
 
@@ -20,7 +20,7 @@ export default function PortfolioCharts({
   const maxAllocation = Math.max(
     1,
     ...topHoldings.map(
-      (h) => h.invested_amount_idr + h.expected_return_idr + h.compensation_idr
+      (h) => h.invested_amount_idr + h.expected_return_idr + h.total_compensation_idr
     )
   )
 
@@ -65,10 +65,10 @@ export default function PortfolioCharts({
           <div className="mt-6 space-y-4">
             {topHoldings.map((item) => {
               const totalItem =
-                item.invested_amount_idr + item.expected_return_idr + item.compensation_idr
+                item.invested_amount_idr + item.expected_return_idr + item.total_compensation_idr
               const capWidth = (item.invested_amount_idr / maxAllocation) * 100
               const retWidth = (item.expected_return_idr / maxAllocation) * 100
-              const compWidth = (item.compensation_idr / maxAllocation) * 100
+              const compWidth = (item.total_compensation_idr / maxAllocation) * 100
 
               return (
                 <div key={item.id} className="space-y-1.5">
@@ -99,7 +99,7 @@ export default function PortfolioCharts({
                     <div
                       style={{ width: `${compWidth}%` }}
                       className="bg-[#FF8C00] transition-all duration-500"
-                      title={`Kompensasi: ${formatIDR(item.compensation_idr)}`}
+                      title={`Kompensasi: ${formatIDR(item.total_compensation_idr)}`}
                     />
                   </div>
                 </div>
@@ -179,6 +179,12 @@ export default function PortfolioCharts({
             <span>Sudah Cair: <strong className="text-white">{formatIDR(totalReceived)}</strong></span>
             <span>Total Proyeksi: <strong className="text-white">{formatIDR(totalReturnAndComp)}</strong></span>
           </div>
+          {summary.total_accrued_daily_compensation_idr > 0 && (
+            <p className="mt-2 border-t border-white/10 pt-2 text-[11px] text-amber-200">
+              Termasuk kompensasi keterlambatan harian berjalan:{' '}
+              <strong>{formatIDR(summary.total_accrued_daily_compensation_idr)}</strong>
+            </p>
+          )}
         </div>
       </div>
     </div>

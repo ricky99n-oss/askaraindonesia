@@ -1,4 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import {
+  computeInvestmentCompensation,
+  getJakartaTodayDateString,
+} from './compensation'
 import type {
   InvestmentProject,
   InvestmentTransaction,
@@ -88,17 +92,44 @@ export async function buildInvestorPortfolio(
     updatesByProject.set(item.project_id, list)
   }
 
+  const todayJakarta = getJakartaTodayDateString()
   const holdings: PortfolioHolding[] = []
   for (const inv of investments) {
     const project = allProjectsById.get(inv.project_id)
     if (!project) continue
+    const investedAmount = Number(inv.invested_amount_idr ?? 0)
+    const expectedReturn = Number(inv.expected_return_idr ?? 0)
+    const realizedReturn = Number(inv.realized_return_idr ?? 0)
+    const returnRate = Number(inv.return_rate_percent ?? 0)
+    const fixedComp = Number(inv.compensation_idr ?? 0)
+    const dailyCompRate = Number(inv.daily_compensation_rate_percent ?? 0)
+    const dailyCompEnabled = inv.daily_compensation_enabled !== false
+    const dailyCompStopDate = inv.daily_compensation_stop_date ?? null
+
+    const compMetrics = computeInvestmentCompensation(
+      {
+        invested_amount_idr: investedAmount,
+        compensation_idr: fixedComp,
+        daily_compensation_rate_percent: dailyCompRate,
+        daily_compensation_enabled: dailyCompEnabled,
+        daily_compensation_stop_date: dailyCompStopDate,
+        maturity_date: inv.maturity_date,
+        payout_status: inv.payout_status,
+      },
+      todayJakarta
+    )
+
     holdings.push({
       ...inv,
-      invested_amount_idr: Number(inv.invested_amount_idr ?? 0),
-      expected_return_idr: Number(inv.expected_return_idr ?? 0),
-      realized_return_idr: Number(inv.realized_return_idr ?? 0),
-      return_rate_percent: Number(inv.return_rate_percent ?? 0),
-      compensation_idr: Number(inv.compensation_idr ?? 0),
+      invested_amount_idr: investedAmount,
+      expected_return_idr: expectedReturn,
+      realized_return_idr: realizedReturn,
+      return_rate_percent: returnRate,
+      compensation_idr: fixedComp,
+      daily_compensation_rate_percent: dailyCompRate,
+      daily_compensation_enabled: dailyCompEnabled,
+      daily_compensation_stop_date: dailyCompStopDate,
+      ...compMetrics,
       project: {
         ...project,
         progress_percent: Number(project.progress_percent ?? 0),
@@ -130,7 +161,15 @@ export async function buildInvestorPortfolio(
     (sum, h) => sum + h.realized_return_idr,
     0
   )
-  const totalCompensation = holdings.reduce((sum, h) => sum + h.compensation_idr, 0)
+  const totalFixedComp = holdings.reduce((sum, h) => sum + h.compensation_idr, 0)
+  const totalAccruedDailyComp = holdings.reduce(
+    (sum, h) => sum + h.accrued_daily_compensation_idr,
+    0
+  )
+  const totalCompensation = totalFixedComp + totalAccruedDailyComp
+  const totalPaidComp = transactions
+    .filter((tx) => tx.tx_type === 'compensation' && tx.status === 'completed')
+    .reduce((sum, tx) => sum + Number(tx.amount_idr ?? 0), 0)
 
   const averageProgress =
     uniqueProjects.length > 0
@@ -151,7 +190,10 @@ export async function buildInvestorPortfolio(
     total_invested_idr: totalInvested,
     total_expected_return_idr: totalExpectedReturn,
     total_realized_return_idr: totalRealizedReturn,
+    total_fixed_compensation_idr: totalFixedComp,
+    total_accrued_daily_compensation_idr: totalAccruedDailyComp,
     total_compensation_idr: totalCompensation,
+    total_paid_compensation_idr: totalPaidComp,
     total_projected_value_idr: totalInvested + totalExpectedReturn + totalCompensation,
     weighted_roi_percent: weightedRoi,
     average_progress_percent: averageProgress,
@@ -161,6 +203,9 @@ export async function buildInvestorPortfolio(
     ).length,
     completed_projects_count: uniqueProjects.filter((p) => p.status === 'completed')
       .length,
+    overdue_investments_count: holdings.filter(
+      (h) => h.is_overdue && h.overdue_days > 0
+    ).length,
   }
 
   const enrichedTransactions = transactions.map((tx) => {

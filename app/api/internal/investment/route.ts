@@ -10,6 +10,10 @@ import {
   jsonReply,
   parseJsonObject,
 } from '@/lib/investment/http'
+import {
+  computeInvestmentCompensation,
+  getJakartaTodayDateString,
+} from '@/lib/investment/compensation'
 import type {
   InvestmentTxStatus,
   InvestmentTxType,
@@ -19,6 +23,7 @@ import type {
 } from '@/lib/investment/types'
 import {
   optionalText,
+  parseDailyCompRatePercent,
   parseDateInput,
   parseEnum,
   parseNonNegativeInt,
@@ -33,6 +38,73 @@ import {
 } from '@/lib/investment/validation'
 
 export const runtime = 'edge'
+
+function parseInvestmentMutationPayload(body: Record<string, unknown>) {
+  const investorId = requireUuid(body.investor_id, 'Investor')
+  const projectId = requireUuid(body.project_id, 'Proyek')
+  const investedAmount = parseNonNegativeInt(
+    body.invested_amount_idr,
+    'Jumlah investasi'
+  )
+  const expectedReturn = parseNonNegativeInt(
+    body.expected_return_idr,
+    'Target return'
+  )
+  const realizedReturn = parseNonNegativeInt(
+    body.realized_return_idr,
+    'Return terealisasi'
+  )
+  const compensationIdr = parseNonNegativeInt(
+    body.compensation_idr,
+    'Kompensasi tetap'
+  )
+  const dailyCompRate = parseDailyCompRatePercent(
+    body.daily_compensation_rate_percent
+  )
+  const dailyCompEnabled = body.daily_compensation_enabled !== false
+  const dailyCompStopDate = parseDateInput(
+    body.daily_compensation_stop_date,
+    'Tanggal berhenti kompensasi harian'
+  )
+  const investmentDate =
+    parseDateInput(body.investment_date, 'Tanggal investasi') ??
+    getJakartaTodayDateString()
+  const maturityDate = parseDateInput(body.maturity_date, 'Tanggal jatuh tempo')
+
+  const computedRate =
+    body.return_rate_percent !== undefined && body.return_rate_percent !== ''
+      ? parseRatePercent(body.return_rate_percent)
+      : investedAmount > 0
+        ? Math.round((expectedReturn / investedAmount) * 10000) / 100
+        : 0
+
+  return {
+    investor_id: investorId,
+    project_id: projectId,
+    invested_amount_idr: investedAmount,
+    expected_return_idr: expectedReturn,
+    realized_return_idr: realizedReturn,
+    return_rate_percent: computedRate,
+    compensation_idr: compensationIdr,
+    daily_compensation_rate_percent: dailyCompRate,
+    daily_compensation_enabled: dailyCompEnabled,
+    daily_compensation_stop_date: dailyCompStopDate,
+    compensation_note: optionalText(
+      body.compensation_note,
+      500,
+      'Keterangan kompensasi'
+    ),
+    investment_date: investmentDate,
+    maturity_date: maturityDate,
+    payout_status: parseEnum(
+      body.payout_status || 'active',
+      PAYOUT_STATUSES,
+      'Status pencairan'
+    ),
+    agreement_number: optionalText(body.agreement_number, 80, 'Nomor perjanjian'),
+    notes: optionalText(body.notes, 1000, 'Catatan'),
+  }
+}
 
 const INVESTOR_STATUSES: readonly InvestorStatus[] = ['active', 'suspended']
 const PROJECT_STATUSES: readonly ProjectStatus[] = [
@@ -106,14 +178,38 @@ export async function GET() {
       progress_percent: Number(p.progress_percent ?? 0),
       target_budget_idr: Number(p.target_budget_idr ?? 0),
     }))
-    const investments = (investmentsRes.data ?? []).map((inv) => ({
-      ...inv,
-      invested_amount_idr: Number(inv.invested_amount_idr ?? 0),
-      expected_return_idr: Number(inv.expected_return_idr ?? 0),
-      realized_return_idr: Number(inv.realized_return_idr ?? 0),
-      return_rate_percent: Number(inv.return_rate_percent ?? 0),
-      compensation_idr: Number(inv.compensation_idr ?? 0),
-    }))
+    const todayJakarta = getJakartaTodayDateString()
+    const investments = (investmentsRes.data ?? []).map((inv) => {
+      const investedAmount = Number(inv.invested_amount_idr ?? 0)
+      const fixedComp = Number(inv.compensation_idr ?? 0)
+      const dailyCompRate = Number(inv.daily_compensation_rate_percent ?? 0)
+      const dailyCompEnabled = inv.daily_compensation_enabled !== false
+      const dailyCompStopDate = inv.daily_compensation_stop_date ?? null
+      const compMetrics = computeInvestmentCompensation(
+        {
+          invested_amount_idr: investedAmount,
+          compensation_idr: fixedComp,
+          daily_compensation_rate_percent: dailyCompRate,
+          daily_compensation_enabled: dailyCompEnabled,
+          daily_compensation_stop_date: dailyCompStopDate,
+          maturity_date: inv.maturity_date,
+          payout_status: inv.payout_status,
+        },
+        todayJakarta
+      )
+      return {
+        ...inv,
+        invested_amount_idr: investedAmount,
+        expected_return_idr: Number(inv.expected_return_idr ?? 0),
+        realized_return_idr: Number(inv.realized_return_idr ?? 0),
+        return_rate_percent: Number(inv.return_rate_percent ?? 0),
+        compensation_idr: fixedComp,
+        daily_compensation_rate_percent: dailyCompRate,
+        daily_compensation_enabled: dailyCompEnabled,
+        daily_compensation_stop_date: dailyCompStopDate,
+        ...compMetrics,
+      }
+    })
     const transactions = (txRes.data ?? []).map((tx) => ({
       ...tx,
       amount_idr: Number(tx.amount_idr ?? 0),
@@ -122,6 +218,15 @@ export async function GET() {
       ...upd,
       progress_percent: Number(upd.progress_percent ?? 0),
     }))
+
+    const totalFixedComp = investments.reduce(
+      (sum, inv) => sum + inv.compensation_idr,
+      0
+    )
+    const totalAccruedDailyComp = investments.reduce(
+      (sum, inv) => sum + inv.accrued_daily_compensation_idr,
+      0
+    )
 
     const summary = {
       total_investors: investors.length,
@@ -143,10 +248,12 @@ export async function GET() {
         (sum, inv) => sum + inv.realized_return_idr,
         0
       ),
-      total_compensation_idr: investments.reduce(
-        (sum, inv) => sum + inv.compensation_idr,
-        0
-      ),
+      total_fixed_compensation_idr: totalFixedComp,
+      total_accrued_daily_compensation_idr: totalAccruedDailyComp,
+      total_compensation_idr: totalFixedComp + totalAccruedDailyComp,
+      overdue_investments_count: investments.filter(
+        (inv) => inv.is_overdue && inv.overdue_days > 0
+      ).length,
     }
 
     return jsonReply({
@@ -267,57 +374,9 @@ export async function POST(request: Request) {
     }
 
     if (action === 'create_investment') {
-      const investorId = requireUuid(body.investor_id, 'Investor')
-      const projectId = requireUuid(body.project_id, 'Proyek')
-      const investedAmount = parseNonNegativeInt(
-        body.invested_amount_idr,
-        'Jumlah investasi'
-      )
-      const expectedReturn = parseNonNegativeInt(
-        body.expected_return_idr,
-        'Target return'
-      )
-      const realizedReturn = parseNonNegativeInt(
-        body.realized_return_idr,
-        'Return terealisasi'
-      )
-      const compensationIdr = parseNonNegativeInt(
-        body.compensation_idr,
-        'Kompensasi'
-      )
-      const investmentDate =
-        parseDateInput(body.investment_date, 'Tanggal investasi') ??
-        new Date().toISOString().slice(0, 10)
-
-      const computedRate =
-        body.return_rate_percent !== undefined && body.return_rate_percent !== ''
-          ? parseRatePercent(body.return_rate_percent)
-          : investedAmount > 0
-            ? Math.round((expectedReturn / investedAmount) * 10000) / 100
-            : 0
-
+      const parsed = parseInvestmentMutationPayload(body)
       const payload = {
-        investor_id: investorId,
-        project_id: projectId,
-        invested_amount_idr: investedAmount,
-        expected_return_idr: expectedReturn,
-        realized_return_idr: realizedReturn,
-        return_rate_percent: computedRate,
-        compensation_idr: compensationIdr,
-        compensation_note: optionalText(
-          body.compensation_note,
-          500,
-          'Keterangan kompensasi'
-        ),
-        investment_date: investmentDate,
-        maturity_date: parseDateInput(body.maturity_date, 'Tanggal jatuh tempo'),
-        payout_status: parseEnum(
-          body.payout_status || 'active',
-          PAYOUT_STATUSES,
-          'Status pencairan'
-        ),
-        agreement_number: optionalText(body.agreement_number, 80, 'Nomor perjanjian'),
-        notes: optionalText(body.notes, 1000, 'Catatan'),
+        ...parsed,
         created_by: user.id,
       }
 
@@ -328,17 +387,17 @@ export async function POST(request: Request) {
         .single()
       if (error) throw error
 
-      if (body.autoRecordCapitalIn === true && investedAmount > 0) {
+      if (body.autoRecordCapitalIn === true && parsed.invested_amount_idr > 0) {
         const { error: txError } = await admin
           .from('askara_investment_transactions')
           .insert({
             investment_id: investment.id,
-            investor_id: investorId,
-            project_id: projectId,
+            investor_id: parsed.investor_id,
+            project_id: parsed.project_id,
             tx_type: 'capital_in',
-            amount_idr: investedAmount,
-            tx_date: investmentDate,
-            reference_code: payload.agreement_number || 'INITIAL-CAP',
+            amount_idr: parsed.invested_amount_idr,
+            tx_date: parsed.investment_date,
+            reference_code: parsed.agreement_number || 'INITIAL-CAP',
             status: 'completed',
             notes: 'Setoran modal awal tercatat otomatis saat pembuatan alokasi.',
             created_by: user.id,
@@ -487,55 +546,8 @@ export async function PATCH(request: Request) {
 
     if (action === 'update_investment') {
       const id = requireUuid(body.id, 'ID alokasi investasi')
-      const investorId = requireUuid(body.investor_id, 'Investor')
-      const projectId = requireUuid(body.project_id, 'Proyek')
-      const investedAmount = parseNonNegativeInt(
-        body.invested_amount_idr,
-        'Jumlah investasi'
-      )
-      const expectedReturn = parseNonNegativeInt(
-        body.expected_return_idr,
-        'Target return'
-      )
-      const realizedReturn = parseNonNegativeInt(
-        body.realized_return_idr,
-        'Return terealisasi'
-      )
-      const compensationIdr = parseNonNegativeInt(
-        body.compensation_idr,
-        'Kompensasi'
-      )
-      const computedRate =
-        body.return_rate_percent !== undefined && body.return_rate_percent !== ''
-          ? parseRatePercent(body.return_rate_percent)
-          : investedAmount > 0
-            ? Math.round((expectedReturn / investedAmount) * 10000) / 100
-            : 0
-
       const update = {
-        investor_id: investorId,
-        project_id: projectId,
-        invested_amount_idr: investedAmount,
-        expected_return_idr: expectedReturn,
-        realized_return_idr: realizedReturn,
-        return_rate_percent: computedRate,
-        compensation_idr: compensationIdr,
-        compensation_note: optionalText(
-          body.compensation_note,
-          500,
-          'Keterangan kompensasi'
-        ),
-        investment_date:
-          parseDateInput(body.investment_date, 'Tanggal investasi') ??
-          new Date().toISOString().slice(0, 10),
-        maturity_date: parseDateInput(body.maturity_date, 'Tanggal jatuh tempo'),
-        payout_status: parseEnum(
-          body.payout_status || 'active',
-          PAYOUT_STATUSES,
-          'Status pencairan'
-        ),
-        agreement_number: optionalText(body.agreement_number, 80, 'Nomor perjanjian'),
-        notes: optionalText(body.notes, 1000, 'Catatan'),
+        ...parseInvestmentMutationPayload(body),
         updated_at: nowIso,
       }
       const { data, error } = await admin

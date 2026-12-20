@@ -566,7 +566,11 @@ export default function InvestorPortalClient() {
           <KpiCard
             label="Total Kompensasi"
             value={formatIDR(summary.total_compensation_idr)}
-            detail="Kompensasi & penyesuaian tercatat"
+            detail={
+              summary.total_accrued_daily_compensation_idr > 0
+                ? `Termasuk ${formatIDR(summary.total_accrued_daily_compensation_idr)} harian (${summary.overdue_investments_count} proyek lewat JT)`
+                : 'Kompensasi & penyesuaian tercatat'
+            }
             tone="amber"
           />
           <KpiCard
@@ -576,6 +580,24 @@ export default function InvestorPortalClient() {
             tone="slate"
           />
         </section>
+
+        {summary.total_accrued_daily_compensation_idr > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-5 py-4 text-sm text-amber-950">
+            <div>
+              <p className="font-bold text-amber-900">
+                Kompensasi Harian Keterlambatan Sedang Berjalan
+              </p>
+              <p className="mt-0.5 text-xs text-amber-800">
+                Terdapat {summary.overdue_investments_count} alokasi investasi yang telah melewati
+                tanggal jatuh tempo. Akumulasi kompensasi harian otomatis dihitung berdasarkan
+                persentase harian × jumlah investasi.
+              </p>
+            </div>
+            <span className="rounded-xl bg-amber-200/80 px-4 py-2 text-sm font-extrabold text-amber-950">
+              +{formatIDR(summary.total_accrued_daily_compensation_idr)}
+            </span>
+          </div>
+        )}
 
         {/* CHARTS */}
         <PortfolioCharts summary={summary} holdings={holdings} />
@@ -694,11 +716,18 @@ export default function InvestorPortalClient() {
                                 {statusMeta.label}
                               </span>
                             </div>
-                            <span
-                              className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${payoutMeta.badgeClass}`}
-                            >
-                              {payoutMeta.label}
-                            </span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {holding.is_overdue && holding.days_past_maturity > 0 && (
+                                <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-900">
+                                  Lewat JT · {holding.days_past_maturity} hr
+                                </span>
+                              )}
+                              <span
+                                className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${payoutMeta.badgeClass}`}
+                              >
+                                {payoutMeta.label}
+                              </span>
+                            </div>
                           </div>
 
                           <h3 className="mt-3 text-xl font-extrabold text-slate-900">
@@ -763,8 +792,20 @@ export default function InvestorPortalClient() {
                                 Kompensasi
                               </p>
                               <p className="mt-1 text-sm font-extrabold text-amber-600">
-                                {formatIDR(holding.compensation_idr)}
+                                {formatIDR(holding.total_compensation_idr)}
                               </p>
+                              {holding.daily_compensation_rate_percent > 0 && (
+                                <p className="mt-0.5 text-[10px] font-semibold text-amber-700">
+                                  {holding.daily_compensation_status === 'running'
+                                    ? `+${formatIDR(holding.daily_compensation_per_day_idr)}/hr (${holding.daily_compensation_rate_percent}% × ${holding.overdue_days} hr)`
+                                    : holding.daily_compensation_status === 'not_due'
+                                      ? `Tarif ${holding.daily_compensation_rate_percent}%/hr jika lewat JT`
+                                      : holding.daily_compensation_status === 'stopped' &&
+                                          holding.overdue_days > 0
+                                        ? `Stop ${formatDateID(holding.daily_compensation_stop_date)} (${holding.overdue_days} hr)`
+                                        : `Tarif ${holding.daily_compensation_rate_percent}%/hr`}
+                                </p>
+                              )}
                             </div>
                           </div>
 

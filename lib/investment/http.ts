@@ -50,6 +50,21 @@ export function handleInvestmentError(error: unknown) {
 
   if (error && typeof error === 'object' && 'code' in error) {
     const code = String((error as { code?: unknown }).code ?? '')
+    const msg = String((error as { message?: unknown }).message ?? '')
+    if (
+      code === '42703' ||
+      code === 'PGRST204' ||
+      msg.includes('daily_compensation_')
+    ) {
+      return jsonReply(
+        {
+          error:
+            'Kolom kompensasi harian belum tersedia di database. Jalankan migrasi supabase/migrations/202612200002_daily_compensation.sql di Supabase SQL Editor.',
+          schemaMissing: true,
+        },
+        503
+      )
+    }
     if (code === '23505') {
       return jsonReply(
         { error: 'Data duplikat terdeteksi (username atau kode proyek sudah digunakan).' },

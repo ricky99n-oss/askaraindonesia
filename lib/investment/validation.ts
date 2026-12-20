@@ -93,6 +93,17 @@ export function parseRatePercent(value: unknown): number {
   return Math.round(num * 100) / 100
 }
 
+export function parseDailyCompRatePercent(value: unknown): number {
+  if (value === '' || value == null) return 0
+  const num = Number(value)
+  if (!Number.isFinite(num) || num < 0 || num > 100) {
+    throw new ValidationError(
+      'Persentase kompensasi harian harus antara 0 hingga 100%.'
+    )
+  }
+  return Math.round(num * 10000) / 10000
+}
+
 export function parseDateInput(
   value: unknown,
   label: string,

@@ -59,6 +59,23 @@ export type ProjectUpdateItem = {
   created_at: string
 }
 
+export type DailyCompensationStatus =
+  | 'inactive'
+  | 'not_due'
+  | 'running'
+  | 'stopped'
+  | 'paused'
+
+export type ComputedCompensationMetrics = {
+  is_overdue: boolean
+  days_past_maturity: number
+  overdue_days: number
+  daily_compensation_per_day_idr: number
+  accrued_daily_compensation_idr: number
+  total_compensation_idr: number
+  daily_compensation_status: DailyCompensationStatus
+}
+
 export type InvestorInvestment = {
   id: string
   investor_id: string
@@ -68,6 +85,9 @@ export type InvestorInvestment = {
   realized_return_idr: number
   return_rate_percent: number
   compensation_idr: number
+  daily_compensation_rate_percent: number
+  daily_compensation_enabled: boolean
+  daily_compensation_stop_date: string | null
   compensation_note: string
   investment_date: string
   maturity_date: string | null
@@ -77,6 +97,8 @@ export type InvestorInvestment = {
   created_at: string
   updated_at: string
 }
+
+export type EnrichedInvestorInvestment = InvestorInvestment & ComputedCompensationMetrics
 
 export type InvestmentTransaction = {
   id: string
@@ -92,7 +114,7 @@ export type InvestmentTransaction = {
   created_at: string
 }
 
-export type PortfolioHolding = InvestorInvestment & {
+export type PortfolioHolding = EnrichedInvestorInvestment & {
   project: InvestmentProject
   updates: ProjectUpdateItem[]
 }
@@ -106,13 +128,17 @@ export type InvestorPortfolioSummary = {
   total_invested_idr: number
   total_expected_return_idr: number
   total_realized_return_idr: number
+  total_fixed_compensation_idr: number
+  total_accrued_daily_compensation_idr: number
   total_compensation_idr: number
+  total_paid_compensation_idr: number
   total_projected_value_idr: number
   weighted_roi_percent: number
   average_progress_percent: number
   invested_projects_count: number
   active_projects_count: number
   completed_projects_count: number
+  overdue_investments_count: number
 }
 
 export type InvestorSessionPayload = {

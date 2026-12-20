@@ -4,18 +4,22 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import SecretInput from '@/components/anm/SecretInput'
 import {
+  computeInvestmentCompensation,
+  getJakartaTodayDateString,
+} from '@/lib/investment/compensation'
+import {
   formatDateID,
   formatIDR,
   PAYOUT_STATUS_META,
   PROJECT_STATUS_META,
   TX_STATUS_META,
   TX_TYPE_META,
+  type EnrichedInvestorInvestment,
   type InvestmentProject,
   type InvestmentTransaction,
   type InvestmentTxStatus,
   type InvestmentTxType,
   type InvestorAccount,
-  type InvestorInvestment,
   type InvestorStatus,
   type PayoutStatus,
   type ProjectStatus,
@@ -27,7 +31,7 @@ type AdminTab = 'investors' | 'projects' | 'investments' | 'transactions'
 type AdminPayload = {
   investors: InvestorAccount[]
   projects: InvestmentProject[]
-  investments: InvestorInvestment[]
+  investments: EnrichedInvestorInvestment[]
   transactions: InvestmentTransaction[]
   projectUpdates: ProjectUpdateItem[]
   summary: {
@@ -39,7 +43,10 @@ type AdminPayload = {
     total_invested_idr: number
     total_expected_return_idr: number
     total_realized_return_idr: number
+    total_fixed_compensation_idr?: number
+    total_accrued_daily_compensation_idr?: number
     total_compensation_idr: number
+    overdue_investments_count?: number
   }
 }
 
@@ -84,6 +91,9 @@ type InvestmentFormState = {
   realized_return_idr: string
   return_rate_percent: string
   compensation_idr: string
+  daily_compensation_rate_percent: string
+  daily_compensation_enabled: boolean
+  daily_compensation_stop_date: string
   compensation_note: string
   investment_date: string
   maturity_date: string
@@ -161,6 +171,9 @@ const emptyInvestmentForm = (
   realized_return_idr: '0',
   return_rate_percent: '0',
   compensation_idr: '0',
+  daily_compensation_rate_percent: '0',
+  daily_compensation_enabled: true,
+  daily_compensation_stop_date: '',
   compensation_note: '',
   investment_date: todayStr(),
   maturity_date: '',
@@ -413,6 +426,12 @@ export default function AdminInvestmentClient() {
         realized_return_idr: Number(investmentForm.realized_return_idr || 0),
         return_rate_percent: Number(investmentForm.return_rate_percent || 0),
         compensation_idr: Number(investmentForm.compensation_idr || 0),
+        daily_compensation_rate_percent: Number(
+          investmentForm.daily_compensation_rate_percent || 0
+        ),
+        daily_compensation_enabled: investmentForm.daily_compensation_enabled,
+        daily_compensation_stop_date:
+          investmentForm.daily_compensation_stop_date || '',
       },
       creating
         ? 'Alokasi investasi baru berhasil disimpan.'
@@ -604,7 +623,11 @@ Password        : ${issuedCredential.password}`}
         <StatCard
           label="Total Kompensasi"
           value={data ? formatIDR(data.summary.total_compensation_idr) : '—'}
-          sub="Kompensasi & penyesuaian"
+          sub={
+            data && (data.summary.total_accrued_daily_compensation_idr ?? 0) > 0
+              ? `Tetap: ${formatIDR(data.summary.total_fixed_compensation_idr ?? 0)} · Harian: ${formatIDR(data.summary.total_accrued_daily_compensation_idr ?? 0)}`
+              : 'Kompensasi tetap & harian berjalan'
+          }
         />
       </div>
 
@@ -1021,8 +1044,22 @@ Password        : ${issuedCredential.password}`}
                         </td>
                         <td className="px-5 py-4">
                           <p className="font-bold text-amber-700">
-                            {formatIDR(alloc.compensation_idr)}
+                            {formatIDR(alloc.total_compensation_idr)}
                           </p>
+                          {alloc.daily_compensation_rate_percent > 0 && (
+                            <p className="mt-0.5 text-[11px] font-semibold text-amber-800">
+                              {alloc.daily_compensation_rate_percent}%/hr (
+                              {formatIDR(alloc.daily_compensation_per_day_idr)}/hr)
+                              {alloc.daily_compensation_status === 'running'
+                                ? ` · Berjalan ${alloc.overdue_days} hr`
+                                : alloc.daily_compensation_status === 'stopped' &&
+                                    alloc.overdue_days > 0
+                                  ? ` · Stop ${alloc.overdue_days} hr`
+                                  : alloc.daily_compensation_status === 'not_due'
+                                    ? ' · Menunggu JT'
+                                    : ''}
+                            </p>
+                          )}
                           {alloc.compensation_note && (
                             <p className="max-w-[200px] truncate text-xs text-slate-500">
                               {alloc.compensation_note}
@@ -1057,6 +1094,13 @@ Password        : ${issuedCredential.password}`}
                                   realized_return_idr: String(alloc.realized_return_idr),
                                   return_rate_percent: String(alloc.return_rate_percent),
                                   compensation_idr: String(alloc.compensation_idr),
+                                  daily_compensation_rate_percent: String(
+                                    alloc.daily_compensation_rate_percent ?? 0
+                                  ),
+                                  daily_compensation_enabled:
+                                    alloc.daily_compensation_enabled !== false,
+                                  daily_compensation_stop_date:
+                                    alloc.daily_compensation_stop_date || '',
                                   compensation_note: alloc.compensation_note,
                                   investment_date: alloc.investment_date,
                                   maturity_date: alloc.maturity_date || '',
@@ -1791,7 +1835,7 @@ Password        : ${issuedCredential.password}`}
                 className="form-input"
               />
             </Field>
-            <Field label="Kompensasi (Rp)">
+            <Field label="Kompensasi Tetap / Tambahan (Rp)">
               <input
                 type="number"
                 min={0}
@@ -1809,12 +1853,21 @@ Password        : ${issuedCredential.password}`}
             <Field label="Status Pencairan">
               <select
                 value={investmentForm.payout_status}
-                onChange={(e) =>
+                onChange={(e) => {
+                  const nextStatus = e.target.value as PayoutStatus
+                  const shouldAutoStop =
+                    nextStatus === 'settled' &&
+                    !investmentForm.daily_compensation_stop_date &&
+                    Number(investmentForm.daily_compensation_rate_percent || 0) > 0 &&
+                    Boolean(investmentForm.maturity_date)
                   setInvestmentForm({
                     ...investmentForm,
-                    payout_status: e.target.value as PayoutStatus,
+                    payout_status: nextStatus,
+                    daily_compensation_stop_date: shouldAutoStop
+                      ? getJakartaTodayDateString()
+                      : investmentForm.daily_compensation_stop_date,
                   })
-                }
+                }}
                 className="form-input"
               >
                 {Object.entries(PAYOUT_STATUS_META).map(([k, m]) => (
@@ -1824,6 +1877,127 @@ Password        : ${issuedCredential.password}`}
                 ))}
               </select>
             </Field>
+            <Field
+              label="Kompensasi Harian Lewat JT (%)"
+              hint="Per hari × Investasi"
+            >
+              <input
+                type="number"
+                min={0}
+                max={100}
+                step="0.0001"
+                value={investmentForm.daily_compensation_rate_percent}
+                onChange={(e) =>
+                  setInvestmentForm({
+                    ...investmentForm,
+                    daily_compensation_rate_percent: e.target.value,
+                  })
+                }
+                placeholder="Contoh: 0.1 atau 0.5"
+                className="form-input"
+              />
+            </Field>
+            <Field label="Batas Stop Kompensasi Harian" hint="Opsional">
+              <div className="flex gap-2">
+                <input
+                  type="date"
+                  value={investmentForm.daily_compensation_stop_date}
+                  onChange={(e) =>
+                    setInvestmentForm({
+                      ...investmentForm,
+                      daily_compensation_stop_date: e.target.value,
+                    })
+                  }
+                  className="form-input"
+                />
+                {investmentForm.daily_compensation_stop_date ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setInvestmentForm({
+                        ...investmentForm,
+                        daily_compensation_stop_date: '',
+                      })
+                    }
+                    className="shrink-0 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                  >
+                    Reset
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setInvestmentForm({
+                        ...investmentForm,
+                        daily_compensation_stop_date: getJakartaTodayDateString(),
+                      })
+                    }
+                    className="shrink-0 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Hari Ini
+                  </button>
+                )}
+              </div>
+            </Field>
+            <label className="flex items-center gap-2.5 text-sm font-semibold text-slate-700 sm:col-span-2">
+              <input
+                type="checkbox"
+                checked={investmentForm.daily_compensation_enabled}
+                onChange={(e) =>
+                  setInvestmentForm({
+                    ...investmentForm,
+                    daily_compensation_enabled: e.target.checked,
+                  })
+                }
+                className="h-4 w-4 accent-[#4A00E0]"
+              />
+              <span>
+                Aktifkan kompensasi harian otomatis berjalan saat melewati tanggal jatuh
+                tempo
+              </span>
+            </label>
+            <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs text-amber-950 sm:col-span-2">
+              {(() => {
+                const preview = computeInvestmentCompensation({
+                  invested_amount_idr: Number(investmentForm.invested_amount_idr || 0),
+                  compensation_idr: Number(investmentForm.compensation_idr || 0),
+                  daily_compensation_rate_percent: Number(
+                    investmentForm.daily_compensation_rate_percent || 0
+                  ),
+                  daily_compensation_enabled: investmentForm.daily_compensation_enabled,
+                  daily_compensation_stop_date:
+                    investmentForm.daily_compensation_stop_date || null,
+                  maturity_date: investmentForm.maturity_date || null,
+                  payout_status: investmentForm.payout_status,
+                })
+                return (
+                  <div className="space-y-1">
+                    <p className="font-bold text-amber-900">
+                      Simulasi Kompensasi Harian Otomatis (Hari ini WIB)
+                    </p>
+                    <p>
+                      Tarif per hari:{' '}
+                      <strong>{formatIDR(preview.daily_compensation_per_day_idr)}</strong> (
+                      {Number(investmentForm.daily_compensation_rate_percent || 0)}% ×{' '}
+                      {formatIDR(Number(investmentForm.invested_amount_idr || 0))})
+                    </p>
+                    {!investmentForm.maturity_date &&
+                    Number(investmentForm.daily_compensation_rate_percent || 0) > 0 ? (
+                      <p className="font-semibold text-rose-700">
+                        Isi Tanggal Jatuh Tempo di bawah agar kompensasi harian dapat
+                        berjalan otomatis.
+                      </p>
+                    ) : (
+                      <p>
+                        Hari terlambat terhitung: <strong>{preview.overdue_days} hari</strong> ·
+                        Berjalan: <strong>{formatIDR(preview.accrued_daily_compensation_idr)}</strong>{' '}
+                        · Total Efektif: <strong>{formatIDR(preview.total_compensation_idr)}</strong>
+                      </p>
+                    )}
+                  </div>
+                )
+              })()}
+            </div>
             <div className="sm:col-span-2">
               <Field label="Keterangan Kompensasi">
                 <input

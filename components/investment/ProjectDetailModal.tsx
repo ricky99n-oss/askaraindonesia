@@ -168,12 +168,81 @@ export default function ProjectDetailModal({
               accent="text-[#4A00E0]"
             />
             <MetricBox
-              label="Kompensasi"
-              value={formatIDR(holding.compensation_idr)}
-              sub={holding.compensation_note || 'Tidak ada catatan khusus'}
+              label="Kompensasi Total"
+              value={formatIDR(holding.total_compensation_idr)}
+              sub={
+                holding.accrued_daily_compensation_idr > 0
+                  ? `Tetap ${formatIDR(holding.compensation_idr)} + Harian ${formatIDR(
+                      holding.accrued_daily_compensation_idr
+                    )}`
+                  : holding.compensation_note || 'Tidak ada catatan khusus'
+              }
               accent="text-[#d97706]"
             />
           </div>
+
+          {(holding.daily_compensation_rate_percent > 0 ||
+            holding.accrued_daily_compensation_idr > 0 ||
+            holding.compensation_idr > 0) && (
+            <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 text-xs text-amber-950">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-bold uppercase tracking-wider text-amber-800">
+                  Rincian Kompensasi &amp; Keterlambatan Harian
+                </p>
+                {holding.daily_compensation_status === 'running' && (
+                  <span className="rounded-full bg-amber-200/80 px-2.5 py-0.5 font-bold text-amber-950">
+                    Berjalan · Lewat {holding.overdue_days} hari
+                  </span>
+                )}
+                {holding.daily_compensation_status === 'not_due' && (
+                  <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 font-bold text-emerald-800">
+                    Belum Jatuh Tempo
+                  </span>
+                )}
+                {holding.daily_compensation_status === 'stopped' && (
+                  <span className="rounded-full bg-slate-200 px-2.5 py-0.5 font-bold text-slate-800">
+                    Dihentikan s.d. {formatDateID(holding.daily_compensation_stop_date)}
+                  </span>
+                )}
+                {holding.daily_compensation_status === 'paused' && (
+                  <span className="rounded-full bg-slate-200 px-2.5 py-0.5 font-bold text-slate-800">
+                    Dijeda
+                  </span>
+                )}
+              </div>
+
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="rounded-xl bg-white/80 p-3">
+                  <span className="block text-slate-500">Kompensasi Tetap / Manual</span>
+                  <strong className="mt-0.5 block text-sm text-slate-900">
+                    {formatIDR(holding.compensation_idr)}
+                  </strong>
+                </div>
+                <div className="rounded-xl bg-white/80 p-3">
+                  <span className="block text-slate-500">
+                    Tarif Harian ({holding.daily_compensation_rate_percent}% × Investasi)
+                  </span>
+                  <strong className="mt-0.5 block text-sm text-amber-700">
+                    {formatIDR(holding.daily_compensation_per_day_idr)} / hari
+                  </strong>
+                </div>
+                <div className="rounded-xl bg-white/80 p-3">
+                  <span className="block text-slate-500">
+                    Akumulasi Harian ({holding.overdue_days} hari terlambat)
+                  </span>
+                  <strong className="mt-0.5 block text-sm text-amber-800">
+                    {formatIDR(holding.accrued_daily_compensation_idr)}
+                  </strong>
+                </div>
+              </div>
+
+              {holding.compensation_note && (
+                <p className="mt-2.5 text-amber-900">
+                  <strong>Keterangan:</strong> {holding.compensation_note}
+                </p>
+              )}
+            </div>
+          )}
 
           {holding.notes && (
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
