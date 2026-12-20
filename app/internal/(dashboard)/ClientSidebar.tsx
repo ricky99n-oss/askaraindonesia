@@ -52,6 +52,7 @@ export default function ClientSidebar({ role }: { role: string }) {
 
   const navLinks = [
     { name: 'Estimator', href: '/internal/dashboard' },
+    { name: 'Portal Investor', href: '/internal/investment' },
     { name: 'Riwayat Dokumen', href: '/internal/history' },
     { name: 'Data Supplier', href: '/internal/sync' },
     { name: 'Katalog Marketplace', href: '/internal/marketplace' },

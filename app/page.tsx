@@ -363,6 +363,7 @@ export default function Home() {
               <li><button onClick={() => handleScrollToSection(0)} className="hover:text-[#FF8C00] transition-colors">Layanan IT</button></li>
               <li><Link href="/produk" className="hover:text-[#FF8C00] transition-colors">Katalog Produk</Link></li>
               <li><Link href="/marketplace" className="hover:text-[#4A00E0] font-medium transition-colors">Askara Store</Link></li>
+              <li><Link href="/investment" className="hover:text-[#FF8C00] transition-colors">Portal Investor</Link></li>
             </ul>
           </div>
 

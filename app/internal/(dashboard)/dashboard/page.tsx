@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { searchCatalog, getAvailableCategories } from './actions'
 
@@ -129,8 +130,35 @@ export default function EstimatorPage() {
   const totalJual = cart.reduce((sum, item) => sum + (item.selling_price * item.qty), 0)
 
   return (
-    // PERBAIKAN 1: Halaman bisa di-scroll pada HP (h- constraint dilepas untuk mobile)
-    <div className="flex flex-col lg:flex-row lg:h-[calc(100vh-4rem)] space-y-6 lg:space-y-0 lg:space-x-6 pb-8 lg:pb-0">
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-purple-200 bg-gradient-to-r from-slate-900 via-[#1f1247] to-[#4A00E0] px-4 py-3 text-white shadow-sm">
+        <div className="flex flex-wrap items-center gap-2.5 text-sm">
+          <span className="rounded-full bg-amber-400/20 px-2.5 py-0.5 text-xs font-bold text-amber-300">
+            Menu Baru
+          </span>
+          <span className="font-semibold">
+            CRUD User Investor, Proyek, Progress, Return &amp; Kompensasi
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/internal/investment"
+            className="rounded-lg bg-amber-400 px-3.5 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-amber-300"
+          >
+            Kelola Portal Investor →
+          </Link>
+          <Link
+            href="/investment"
+            target="_blank"
+            className="rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/20"
+          >
+            Lihat /investment ↗
+          </Link>
+        </div>
+      </div>
+
+      {/* PERBAIKAN 1: Halaman bisa di-scroll pada HP (h- constraint dilepas untuk mobile) */}
+      <div className="flex flex-col lg:flex-row lg:h-[calc(100vh-8.5rem)] space-y-6 lg:space-y-0 lg:space-x-6 pb-8 lg:pb-0">
       
       {/* KIRI: KATALOG */}
       {/* PERBAIKAN 2: Batas tinggi aman untuk Katalog di HP (min 450px) */}
@@ -317,6 +345,7 @@ export default function EstimatorPage() {
           </button>
         </div>
       </div>
+    </div>
     </div>
   )
 }
